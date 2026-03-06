@@ -1,6 +1,140 @@
-## Student Name:
-## Student ID: 
+## Student Name: Urmay Suthar
+## Student ID: 218491555
 
+Prompt #1: {okay lets look at the all the details the system must have according to the document. What we want to do is to read through carefully and identify any ambiguities or missing clarifications. we also want to just make a mental note of everything else required as we will need it to generate code later. 
+
+look at it carefully, over and over again. we're placing ourselves in the position of someone who may be using the proposed system 
+
+Problem Summary:
+In this lab, you will design and implement an Event Registration with Waitlist system using an LLM assistant as your primary programming collaborator. You are asked to implement a Python module that manages registration for a single event with a fixed capacity. The system must: • Accept a fixed capacity. • Register users until capacity is reached. • Place additional users into a FIFO waitlist. • Automatically promote the earliest waitlisted user when a registered user cancels. • Prevent duplicate registrations. • Allow users to query their current status. The system must ensure that: • The number of registered users never exceeds capacity. • Waitlist ordering preserves FIFO behavior. • Promotions occur deterministically under identical operation sequences. The module must preserve the following invariants: • A user may not appear more than once in the system. • A user may not simultaneously exist in multiple states. 2 EECS 4312  INSTRUCTOR: Maleknaz Nayebi SOFTWARE REQUIREMENTS  GRADED LAB – Vibe Coding • The system state must remain consistent after every operation. The system must correctly handle non-trivial scenarios such as: • Multiple cancellations in sequence. • Users attempting to re-register after canceling. • Waitlisted users canceling before promotion. • Capacity equal to zero. • Simultaneous or rapid consecutive operations. • Queries during state transitions. The output consists of the updated registration state and ordered lists of registered and waitlisted users after each operation.
+
+Functional Requirements:
+The system lets you set a fixed capacity for the event
+People can register for the event
+If registration hits the capacity, new people go to a waitlist
+When someone registered cancels, the first person on the waitlist automatically gets moved to registered
+The system stops duplicate registrations so the same person cant sign up twice
+People can check if they are registered, waitlisted, or not in the system
+The number of registered people can never go over the capacity
+The waitlist has to work in FIFO order (first in, first out)
+A user cant be in the system more than once
+A user cant be both registered and waitlisted at the same time
+The system has to handle multiple cancellations one after another
+The system has to handle someone who cancelled trying to register again
+The system has to handle someone on the waitlist cancelling before they get promoted
+The system has to work when capacity is set to zero
+After every register or cancel, the system shows the updated registered list and waitlist in order
+
+Constraints:
+The capacity is fixed when you start and cannot change while the system is running
+All users are identified by a unique name or ID, so "John" and "john" might count as different people unless we decide they are the same
+The system assumes that when someone cancels, they are completely removed and can register again like a new person
+The waitlist can only hold people, there is no timeout or expiration for people on it
+The system has to work even if capacity is zero, meaning everyone goes straight to waitlist
+A person who is registered cannot be added to the waitlist and a person on the waitlist cannot be registered until they are promoted
+The order of the waitlist has to stay exactly as people joined it, no skipping or reordering
+
+Acceptance Criteria:
+AC1:
+Given an event with capacity set to 5
+When 5 users register successfully
+Then the registered list shows all 5 users and the waitlist is empty
+Linked Constraint ID(s): C1
+
+AC2:
+Given an event with capacity set to 2 and 2 users already registered
+When a third user tries to register
+Then the third user goes to the waitlist and the registered list still shows only the first 2 users
+Linked Constraint ID(s): C4
+
+AC3:
+Given an event with 2 registered users and 1 person on the waitlist
+When the first registered user cancels
+Then that user is removed from registered list, the waitlisted person moves to registered, and the waitlist becomes empty
+Linked Constraint ID(s): C3, C7
+
+AC4:
+Given an event with capacity set to 3
+When a user tries to register twice with the same name
+Then only the first attempt succeeds and the second attempt does nothing or returns an error
+Linked Constraint ID(s): C2
+
+AC5:
+Given an event with capacity set to 0
+When a user tries to register
+Then the user goes directly to the waitlist and the registered list stays empty
+Linked Constraint ID(s): C6
+
+AC6:
+Given an event with 3 registered users and 2 people on the waitlist in order (Person A then Person B)
+When the first registered user cancels
+Then Person A moves to registered and the waitlist now shows only Person B in first position
+Linked Constraint ID(s): C3, C7
+
+}
+Response #1: {Before we start coding, I’d like to check if there are any ambiguities or missing details in the requirements you’ve provided. Based on what you’ve shared, here are a few points that might need clarification:
+
+User identification – What format do users have? Are they strings (names), emails, or IDs? Should we treat "John" and "john" as the same user or different? (Case sensitivity)
+
+Status query – How exactly should a user query their status? Should there be a method like get_status(user)? What should it return – a string "registered", "waitlisted", "not found"?
+
+Canceling a non‑existent user – What happens if someone calls cancel() with a user that isn’t in the system? Should we ignore it, raise an error, or return something?
+
+Duplicate handling for waitlist – The invariants say a user cannot appear more than once. Does that mean if a user is already on the waitlist, trying to register again should be rejected (same as duplicate registration)?
+
+Simultaneous / rapid operations – Are we assuming a single‑threaded environment? If not, how should we handle concurrency? For rapid consecutive calls, we just process them in the order they arrive.
+
+Queries during state transitions – If a status query is made while a cancel+promotion is in progress, should it see the state before, after, or could it see an intermediate inconsistent state? (Probably we need atomic operations so queries always see a consistent state.)
+
+Output format – After each register or cancel, the system should output the updated lists. Should the methods return the two lists (e.g., as a tuple) or print them? The acceptance criteria don’t specify.
+
+Missing acceptance criterion for status query – The functional requirements include status queries, but none of the ACs cover it. We might need one like:
+Given a user who is registered, when they check status, then they get "registered".
+
+Constraint IDs – The ACs reference C1, C2, etc. Are these IDs mapped to the constraints you listed? For clarity, we should define them (e.g., C1 = fixed capacity, C2 = no duplicates, etc.).
+
+Capacity zero and cancel – If capacity is 0 and someone calls cancel (with a user that isn’t registered), should it simply do nothing? (Probably yes, but it’s not stated.)
+
+Re‑registration after cancel – When a canceled user tries to register again, do they go to the back of the waitlist if the event is full, or to the registered list if there’s space? The functional says they can register again, so they are treated like a new user.
+
+If you can clarify these points, we’ll have a solid foundation for the LLM to generate the code.}
+--------------------------------------------------
+Prompt #2: {}
+Response #2: {}
+--------------------------------------------------
+Prompt #3: {}
+Response #3: {}
+--------------------------------------------------
+Prompt #4: {}
+Response #4: {}
+--------------------------------------------------
+Prompt #5: {}
+Response #5: {}
+--------------------------------------------------
+Prompt #6: {}
+Response #6: {}
+--------------------------------------------------
+Prompt #7: {}
+Response #7: {}
+--------------------------------------------------
+Prompt #8: {}
+Response #8: {}
+--------------------------------------------------
+Prompt #9: {}
+Response #9: {}
+--------------------------------------------------
+Prompt #10: {}
+Response #10: {}
+--------------------------------------------------
+Prompt #1: {}
+Response #1: {}
+--------------------------------------------------
+Prompt #1: {}
+Response #1: {}
+--------------------------------------------------
+Prompt #1: {}
+Response #1: {}
+--------------------------------------------------
 Prompt #1: {}
 Response #1: {}
 --------------------------------------------------
