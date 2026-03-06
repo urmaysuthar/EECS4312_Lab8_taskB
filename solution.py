@@ -5,7 +5,7 @@
 Task B: Event Registration with Waitlist
 Implementation for EECS 4312 Lab 8 - Vibe Coding
 
-ASSUMPTIONS MADE SO FAR:
+ASSUMPTIONS MADE:
 1. User IDs are case-sensitive strings (e.g., "John" != "john").
 2. Canceling a user that does not exist in the system raises NotFound exception.
 3. The system runs in a single-threaded environment - operations are processed sequentially.
@@ -121,5 +121,5 @@ class EventRegistration:
         """
         return {
             "registered": self.registered.copy(),
-            "waitlisted": self.waitlist.copy()
+            "waitlist": self.waitlist.copy()   # Changed from "waitlisted" to "waitlist"
         }
