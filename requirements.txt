@@ -1,0 +1,149 @@
+1. Problem Understanding
+System purpose:
+The system manages registration for a single event with a fixed capacity. It keeps track of people who register and, once the event is full, places additional people on a waitlist in the order they arrive. When a registered person cancels, the system automatically promotes the first person from the waitlist into the event. This ensures that spots are filled fairly without anyone having to monitor or intervene manually.
+
+Inputs to the system:
+
+A capacity number (integer) set when the event is created.
+
+A user ID (string) when someone wants to register, cancel, or check their status.
+
+Outputs produced by the system:
+
+After a register or cancel operation, the system can provide a snapshot containing two ordered lists: the registered users and the waitlisted users.
+
+When a user checks status, the system returns whether they are registered, waitlisted (with their 1‑based position), or not in the system at all.
+
+Primary goal of the system:
+To automate event registration and waitlist management in a way that is predictable, transparent, and requires minimal user effort, while also providing clear explanations when things change so that users with different needs can trust and rely on the system.
+
+
+2. Assumptions
+A1: User IDs are case‑sensitive strings, so "John" and "john" are treated as different users.
+A2: The system runs in a single‑threaded environment and operations are processed sequentially one after another.
+A3: No data is saved permanently because everything is stored in memory only.
+A4: The event capacity is fixed when the system starts and never changes while it is running.
+A5: Each instance of the system manages only one event at a time.
+A6: Users do not receive any unsolicited notifications or alerts and only get information when they explicitly ask for it.
+A7: If a user cancels and later tries to register again, they are treated as a brand new user with no special priority.
+A8: The waitlist never expires so people stay on it until they are either promoted or they cancel.
+
+3. Functional Requirements
+FR1: The system shall let the user set a fixed capacity when the event is created and that capacity shall stay the same the whole time.
+FR2: The system shall register a user by adding them to the registered list if the number of registered people is less than the capacity.
+FR3: The system shall add a user to the end of a FIFO waitlist if the registered list is already full.
+FR4: When a registered user cancels, the system shall automatically remove them and promote the first person from the waitlist into the registered list without asking for confirmation.
+FR5: The system shall stop duplicate registrations by rejecting any attempt to register a user ID that is already in either the registered list or the waitlist and shall give a clear error message explaining why.
+FR6: The system shall let users check their current status and return "registered", "waitlisted" with their 1‑based position, or "none".
+FR7: Whenever someone gets promoted from the waitlist to registered, the system shall provide an explanation that shows who got promoted and why like "bob was promoted because alice cancelled".
+FR8: The system shall never send any unsolicited notifications or alerts and all output only happens when the user calls a method like register, cancel, status, or snapshot.
+FR9: The system shall handle multiple cancellations that happen one after another and keep the waitlist order correct after each one.
+FR10: The system shall handle users who cancel and then later register again by treating them as new users and putting them in registered if there is space or on the waitlist if it is full.
+FR11: The system shall handle waitlisted users who cancel before they get promoted by removing them and shifting everyone behind them up one spot.
+FR12: The system shall work correctly when capacity is zero so that everyone who tries to register goes to the waitlist and the registered list stays empty.
+FR13: The system shall process rapid consecutive operations in the exact order they arrive so that the behavior stays predictable.
+FR14: After every register or cancel operation, the system shall make the updated registered and waitlist lists available so users can see what changed.
+FR15: The system shall give a clear error message if someone tries to cancel a user ID that is not in either list.
+FR16: The system shall behave the exact same way every time when given the same sequence of operations with no randomness at all.
+
+4. System Constraints
+C1: The system must automatically promote the first waitlisted user when a registered user cancels and it must do this without asking for confirmation.
+Derived from persona attribute: Jane trusts the system to resolve conflicts automatically.
+
+C2: Whenever a user gets promoted from the waitlist to registered, the system must provide an explanation that says who was promoted and that it happened because someone cancelled.
+Derived from persona attribute: Mo needs clear explanations when waitlist promotions happen.
+
+C3: The system must produce exactly the same result every single time when given the same sequence of operations in the same order with no randomness or variation.
+Derived from persona attribute: Mo gets stressed when outcomes seem arbitrary.
+
+C4: The system must not send any unsolicited notifications or alerts and information should only come back when the user asks for status or does an operation.
+Derived from persona attribute: Jane gets annoyed by too many notifications and duplicate messages.
+
+C5: The waitlist must always stick to FIFO order strictly so the first person who joins is always the first person promoted.
+Derived from persona attribute: Jane expects predictable and stable ordering.
+
+C6: If someone tries to cancel a user that does not exist anywhere in the system, the operation must raise a clear error message saying the user was not found.
+Derived from persona attribute: Mo cannot handle silent failures.
+
+C7: When capacity is zero, the system must make it clear through status checks that nobody can be registered and that everyone goes to the waitlist and this behavior should be explicit not hidden.
+Derived from persona attribute: Mo needs explicit handling of edge cases.
+
+C8: After every register or cancel operation, the system must make the updated registered list and waitlist available so users can see exactly what changed.
+Derived from persona attribute: Jane wants minimal interaction but still needs to see the state and Mo needs to see changes to understand what happened.
+
+5. Acceptance Criteria
+AC1: Given an event with capacity set to 2 and 2 users already registered, when a third user tries to register, then the third user is added to the end of the waitlist and the registered list still shows only the first 2 users.
+Linked Constraint ID(s): C1, C5
+
+AC2: Given an event with 2 registered users and 1 person on the waitlist, when the first registered user cancels, then that user is removed, the waitlisted person moves to registered, and the system shows a message saying who was promoted and why.
+Linked Constraint ID(s): C2, C3
+
+AC3: Given an event where a promotion happens from waitlist to registered, when the promotion happens automatically, then the user does not get any notification or popup unless they check status later.
+Linked Constraint ID(s): C4, C1
+
+AC4: Given an event with users already in the system, when someone tries to cancel a user ID that is not in either list, then the system gives an error with a message saying the user was not found.
+Linked Constraint ID(s): C6, C3
+
+AC5: Given an event with capacity set to 0, when a user tries to register, then the user goes to the waitlist and when they check status it shows they are waitlisted with the right position and the registered list stays empty.
+Linked Constraint ID(s): C7, C5
+
+AC6: Given an event with some registered and waitlisted users, when a user does a register or cancel operation, then after the operation the system makes the updated registered list and waitlist available so the user can see the current state.
+Linked Constraint ID(s): C8, C5
+
+AC7: Given an event with 3 registered users and 2 people on the waitlist in order Person A then Person B, when the first registered user cancels and then the second registered user cancels right after, then Person A gets promoted first and then Person B gets promoted second and the final state shows both promotions happened in the right FIFO order.
+Linked Constraint ID(s): C3, C8
+
+AC8: Given an event running with some registrations and cancellations, when the exact same sequence of operations is run a second time, then the final state of registered and waitlisted users is exactly the same both times.
+Linked Constraint ID(s): C3, C5
+
+6. Edge Cases
+EC1: Capacity set to zero
+Expected system behavior: Everyone who tries to register goes straight to the waitlist and the registered list stays empty the whole time. Status checks should clearly show users as waitlisted with their position.
+Linked Constraint ID(s): C7
+Covered by Acceptance Criteria ID(s): AC5
+
+EC2: User who was promoted from waitlist cancels and then tries to register again right away
+Expected system behavior: After they get promoted and then cancel, if they try to register again while the event is still full, they should go to the end of the waitlist like any other new user.
+Linked Constraint ID(s): C3, C5
+Covered by Acceptance Criteria ID(s): AC3, AC7
+
+EC3: Waitlisted user cancels before they get promoted
+Expected system behavior: They get removed from the waitlist and everyone behind them moves up one spot. Later when a registered user cancels, the next person in the updated waitlist gets promoted.
+Linked Constraint ID(s): C5, C3
+Covered by Acceptance Criteria ID(s): AC7
+
+EC4: Someone tries to cancel a user ID that does not exist in the system
+Expected system behavior: The operation throws a clear error with a message saying the user was not found instead of failing silently.
+Linked Constraint ID(s): C6
+Covered by Acceptance Criteria ID(s): AC4
+
+EC5: Multiple cancellations happen very quickly one after another
+Expected system behavior: Each cancellation gets processed in the order they come in and promotions happen each time. The waitlist order stays FIFO the whole way through.
+Linked Constraint ID(s): C3, C5
+Covered by Acceptance Criteria ID(s): AC7, AC8
+
+EC6: User tries to register with the same name as someone already in the system but with different capital letters
+Expected system behavior: Since user IDs are case sensitive, "john" and "John" count as different people and both can be in the system at the same time without being seen as duplicates.
+Linked Constraint ID(s): C3
+Covered by Acceptance Criteria ID(s): AC8
+
+7. Traceability
+FR1 → C1, C5 → AC1
+FR2 → C1, C5 → AC1
+FR3 → C5 → AC1
+FR4 → C1, C2, C3 → AC2, AC3, AC7
+FR5 → C6 → AC4
+FR6 → C5, C7 → AC5
+FR7 → C2 → AC2
+FR8 → C4 → AC3
+FR9 → C3, C5 → AC7, AC8
+FR10 → C3, C5 → AC3, AC7
+FR11 → C5, C3 → AC7
+FR12 → C7 → AC5
+FR13 → C3 → AC8
+FR14 → C8 → AC6
+FR15 → C6 → AC4
+FR16 → C3 → AC8
+
+
+Revision Notes: 

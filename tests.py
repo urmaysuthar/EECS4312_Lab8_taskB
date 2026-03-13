@@ -282,3 +282,126 @@ def test_cancel_waitlisted_when_capacity_zero():
     er.cancel("a")
     assert er.snapshot()["waitlist"] == ["c"]
     assert er.status("c") == UserStatus("waitlisted", 1)
+
+# ... (existing tests remain unchanged) ...
+
+# ==================== NEW TESTS FOR PERSONA-BASED CONSTRAINTS ====================
+
+def test_promotion_explanation():
+    """Covers C2, AC2: Verify that cancel returns an explanation when a promotion occurs."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")  # waitlisted
+
+    # Cancel alice, which should promote bob
+    result = er.cancel("alice")
+    assert result == "bob was promoted because alice cancelled"
+    assert er.status("bob") == UserStatus("registered")
+    assert er.status("alice") == UserStatus("none")
+
+
+def test_deterministic_behavior():
+    """Covers C3, AC8: Running the same sequence twice yields identical final state."""
+    er1 = EventRegistration(capacity=2)
+    er2 = EventRegistration(capacity=2)
+
+    # Define a sequence of operations
+    ops = [
+        ("register", "u1"),
+        ("register", "u2"),
+        ("register", "u3"),
+        ("cancel", "u1"),
+        ("register", "u4"),
+        ("cancel", "u2"),
+    ]
+
+    # Apply to er1
+    for op, user in ops:
+        if op == "register":
+            er1.register(user)
+        else:
+            er1.cancel(user)
+
+    # Apply same sequence to er2
+    for op, user in ops:
+        if op == "register":
+            er2.register(user)
+        else:
+            er2.cancel(user)
+
+    # Snapshots should be identical
+    assert er1.snapshot() == er2.snapshot()
+
+
+def test_waitlisted_cancel_before_promotion_edge():
+    """Covers EC3, C5, C3, AC7: Waitlisted user cancels before promotion; positions update correctly."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")   # waitlist pos1
+    er.register("carol") # waitlist pos2
+    er.register("dave")  # waitlist pos3
+
+    # Cancel bob (waitlisted)
+    er.cancel("bob")
+    assert er.status("bob") == UserStatus("none")
+    # Waitlist should now be carol (pos1), dave (pos2)
+    assert er.status("carol") == UserStatus("waitlisted", 1)
+    assert er.status("dave") == UserStatus("waitlisted", 2)
+
+    # Now alice cancels -> should promote carol
+    er.cancel("alice")
+    assert er.status("alice") == UserStatus("none")
+    assert er.status("carol") == UserStatus("registered")
+    assert er.status("dave") == UserStatus("waitlisted", 1)
+
+
+def test_promoted_user_cancel_and_re_register_edge():
+    """Covers EC2, C3, C5, AC3, AC7: Promoted user cancels and re-registers while full."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")   # waitlist
+    er.register("carol") # waitlist
+
+    # Cancel alice -> promotes bob
+    er.cancel("alice")
+    assert er.status("bob") == UserStatus("registered")
+    assert er.status("carol") == UserStatus("waitlisted", 1)
+
+    # Bob cancels -> promotes carol
+    er.cancel("bob")
+    assert er.status("bob") == UserStatus("none")
+    assert er.status("carol") == UserStatus("registered")
+    assert er.snapshot()["waitlist"] == []
+
+    # Bob re-registers (event full because carol is registered) -> goes to waitlist
+    er.register("bob")
+    assert er.status("bob") == UserStatus("waitlisted", 1)
+    assert er.snapshot()["registered"] == ["carol"]
+    assert er.snapshot()["waitlist"] == ["bob"]
+
+
+def test_no_unsolicited_notifications():
+    """Covers C4, AC3: Methods do not print or send notifications; only return values."""
+    import io
+    import sys
+    er = EventRegistration(capacity=2)
+    er.register("alice")
+    er.register("bob")
+    er.register("carol")  # waitlist
+
+    # Capture stdout/stderr
+    captured_output = io.StringIO()
+    sys.stdout = captured_output
+    sys.stderr = captured_output
+
+    # Perform operations that might produce output
+    er.cancel("alice")   # should return explanation string, but not print
+    er.status("bob")
+    er.snapshot()
+
+    # Restore stdout
+    sys.stdout = sys.__stdout__
+    sys.stderr = sys.__stderr__
+
+    # No output should have been printed
+    assert captured_output.getvalue() == ""

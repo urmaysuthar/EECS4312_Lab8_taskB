@@ -1,0 +1,97 @@
+## Student Name: Urmay Suthar
+## Student ID: 218491555
+
+
+Prompt #1: {given these two new persona descriptions, can you help me brainstorm and guide me in the right direction in thinking about system constraints. do not give me full solutions or anything. we are just brainstorming to kind of nudge me in the right direction. 
+
+PERSONA 1 - Jane Adams (Primary User)
+Context. Busy professional managing daily routines and commitments who relies on automation to reduce cognitive load. Jane uses digital tools for medication reminders and event registrations and expects them to work reliably without manual oversight.
+Behaviors.
+• Acts quickly and rarely revisits system suggestions.
+• Trusts the system to resolve conflicts and enforce rules automatically.
+• Prefers concise outputs and minimal interaction when making decisions.
+Needs.
+• Predictable and stable ordering of reminders or system decisions.
+• Automatic handling of conflicts (e.g., reminder collisions or waitlist promotion).
+• Limited notification or information overload.
+Pain Points.
+• Receiving too many notifications or duplicate system messages.
+• Systems behave inconsistently in similar situations.
+• Having to manually resolve conflicts or check system correctness.
+PERSONA 2 – Mo Rodriguez (Edge User)
+Context. User with accessibility needs & heightened sensitivity to uncertainty. Mo relies on explicit explanations and consistent behavior to build trust in automated systems.
+Behaviors.
+• Carefully reviews outputs and seeks explanations for system decisions.
+• Performs frequent updates (e.g., snoozing reminders or cancelling registrations).
+• Experiences stress when outcomes appear arbitrary or unexplained.
+Needs.
+• Deterministic system behavior under ties or conflicting conditions.
+• Clear explanations when reminders are moved, skipped, or when waitlist promotions occur.
+• Explicitly handle edge cases instead of silent failure.
+Pain Points.
+• Not understanding why the system changed or rejected an action.
+• Silent failures or dropped reminders/requests.
+• Inconsistent responses across repeated or boundary scenarios. }
+
+Response #1: {Let's think about each persona separately and what they care about. For Jane, the key things are automation, predictability, and not being bothered. She wants the system to just work without her having to check it. So constraints might be about making sure the system handles everything automatically, never asks her to make decisions, and keeps notifications minimal. Also she gets annoyed if the same thing happens differently each time, so we need to think about consistency.
+
+For Mo, it is all about transparency and determinism. He needs to know why things happen, especially when something changes or gets rejected. If there is a tie or a conflict, the system cannot just pick randomly, it has to have a clear rule and explain it. Also silent failures are a huge problem for him, so the system needs to be explicit when something fails or cannot happen.
+
+Look at our old solution. It already does some things automatically like promotion, but does it explain anything? No, it just does it. That would bother Mo. It also handles duplicates by raising an exception, which is explicit, but does it tell the user why? The exception message says "User already in system" which is kind of an explanation. But for things like waitlist position changes when someone cancels, the user never gets told, they have to check status themselves. That might not work for Mo.
+
+For Jane, we need to think about notification overload. Our system currently does not send any notifications, it just returns status when asked. That might actually be good for her because she is not getting spammed. But she also wants minimal interaction, so maybe she would prefer that the system just does things and she does not have to keep calling status to see what happened. The snapshot thing is there but she has to call it.
+
+Think about edge cases. For Mo, boundary scenarios like capacity zero need to be handled explicitly. Our code does handle it, but does it explain? No. If someone tries to register when capacity is zero, they go to waitlist and get a status back saying waitlisted. That is fine, but if they ask why they are waitlisted instead of registered, there is no explanation. The system just does it.
+
+For Jane, inconsistent behavior is a pain point. So if someone cancels and promotes, the promotion should always come from the front of waitlist. Our code does that. But what if two people cancel in rapid succession? Our code processes them in order, which is consistent. But is that behavior predictable to a user? Probably yes.
+
+Maybe think about what would frustrate each persona if they used our current system. Jane might be fine with it because it is automatic and does not bother her. Mo would probably be frustrated because he cannot see why promotions happened or why his cancellation worked or failed. He would have to dig into the code or trust blindly, which he does not like.
+
+So constraints might be things like: the system must provide a reason when a user is promoted, or when a registration is rejected, or when a waitlist position changes. And for Jane, the system must not send any unsolicited messages, only return information when asked. Also the system must handle all conflicts automatically without asking the user to decide.
+
+That is the direction to think in. Focus on what each persona would notice and care about if they used the system.}
+--------------------------------------------------
+Prompt #2: {ok back to playing pretend for one more prompt before we come back to normal
+
+please can you help me brainstorm if the contraints i have so far are supported with the current code. lab doc says "If the system behaves inconsistently, fails to handle certain edge cases, or does not clearly enforce the constraint, it should be marked as partially supported or unsupported." so i think we also will be working to give an explanation. once again just point me in the right direction, just need to do some heavy brainstorming
+
+
+Constraint ID	Derived From Where	Linked AC IDs	Linked Test Name(s)
+C1	Jane - Behavior: trusts system to resolve conflicts automatically	AC1, AC3	test_cancel_registered_promotes_earliest_waitlisted_fifo, test_register_until_capacity_then_waitlist_fifo_positions
+C2	Mo - Need: clear explanations when promotions occur	AC2	Needs new test: test_promotion_provides_explanation
+C3	Mo - Pain Point: outcomes appear arbitrary, needs deterministic behavior	AC2, AC7, AC8	test_multiple_cancellations_and_fifo_order_preserved, test_cancel_and_re_register_when_full, test_case_sensitivity_user_ids
+C4	Jane - Pain Point: too many notifications and duplicate messages	AC3	test_capacity_zero_all_waitlisted_and_promotion_never_happens, test_register_until_capacity_then_waitlist_fifo_positions (no notifications sent)
+C5	Jane - Need: predictable and stable ordering	AC1, AC5, AC6, AC7, AC8	test_register_until_capacity_then_waitlist_fifo_positions, test_waitlisted_cancel_removes_and_updates_positions, test_multiple_cancellations_and_fifo_order_preserved
+C6	Mo - Pain Point: silent failures	AC4	test_capacity_zero_all_waitlisted_and_promotion_never_happens (checks NotFound exception)
+C7	Mo - Need: explicit handling of edge cases	AC5	test_capacity_zero_all_waitlisted_and_promotion_never_happens, test_cancel_waitlisted_when_capacity_zero
+C8	Jane and Mo - Need: clear output (Jane minimal, Mo needs to see changes)	AC6	test_register_until_capacity_then_waitlist_fifo_positions, test_cancel_registered_promotes_earliest_waitlisted_fifo, test_waitlisted_cancel_removes_and_updates_positions}
+Response #2: {Let me walk through each constraint and think about what the current code actually does, not what we hope it does. This is gonna help us figure out what needs to change.
+
+**C1 - Jane wants automatic conflict resolution**
+Looking at our code, when someone cancels a registered user, the system automatically grabs the first person from waitlist and promotes them without asking anything. That happens in the cancel method with the if self.waitlist check and popping the first element. No popups, no confirmations, just does it. So I think this is fully supported. The tests prove it works.
+
+**C2 - Mo wants explanations when promotions happen**
+This one is tricky. Our code does the promotion silently. The cancel method returns None and the register method returns UserStatus but that only tells you about the person who registered, not about who got promoted. The only way to see a promotion happened is to call snapshot or check status of people. But there is no message or explanation saying "hey bob got promoted because alice cancelled". So I think this is not supported at all. To support it we would need to change the cancel method to return something extra or maybe add a log.
+
+**C3 - Mo wants deterministic behavior**
+Our code is pretty deterministic. Lists maintain order, FIFO is strict, and we don't use any randomness. The tests like test_multiple_cancellations show that if you run the same sequence you get the same result. Even the case sensitivity test shows that "john" and "John" are treated differently which is consistent. So I think this is fully supported.
+
+**C4 - Jane hates notifications**
+Our system literally sends zero notifications. No emails, no popups, nothing. The user only gets info when they call status or snapshot. So this is fully supported. Jane would actually like this because the system is quiet.
+
+**C5 - Jane wants predictable ordering**
+The waitlist is strictly FIFO and the registered list keeps people in the order they registered. All the tests check this and pass. So fully supported.
+
+**C6 - Mo hates silent failures**
+When someone tries to cancel a user that doesn't exist, we raise NotFound with a message. That is explicit and not silent. The test checks for this exception. So fully supported.
+
+**C7 - Mo wants explicit edge case handling**
+This one is partially supported I think. We handle capacity zero correctly by putting everyone on waitlist and never registering anyone. The tests pass for that. But does the system explicitly explain what is happening? Not really. If someone registers when capacity is zero, they just get a status saying waitlisted. There is no message saying "capacity is zero so you cannot be registered". So the behavior is correct but the explanation is missing. To fully support Mo, we might need to add something in the status that says why they are waitlisted.
+
+**C8 - Both need clear output**
+This is also partially supported. We have snapshot which returns the lists clearly. But the user has to call it themselves. The register and cancel methods themselves do not return the lists, they return UserStatus or None. So if Mo wants to see what changed, he has to remember to call snapshot every time. For Jane, maybe she doesn't care because she just wants it to work. But to fully support both, we might want register and cancel to also return the updated lists along with whatever they already return.
+
+So the ones that need work are C2 and C7 and C8. C2 needs explanations added, C7 needs better communication about why things are happening, and C8 needs the output to be more automatically available.
+
+Does that help point you in the right direction?}
+--------------------------------------------------

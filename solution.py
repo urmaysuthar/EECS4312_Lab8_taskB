@@ -4,6 +4,7 @@
 """
 Task B: Event Registration with Waitlist
 Implementation for EECS 4312 Lab 8 - Vibe Coding
+Updated for Lab 9 with persona-based constraints.
 
 ASSUMPTIONS MADE:
 1. User IDs are case-sensitive strings (e.g., "John" != "john").
@@ -12,6 +13,7 @@ ASSUMPTIONS MADE:
 4. After each register/cancel operation, the caller can call snapshot() to obtain the updated registered and waitlist lists (satisfies the "output" requirement).
 5. No persistence - everything is stored in memory only.
 6. The class instance manages a single event only.
+7. The cancel method now returns a string explanation when a promotion occurs (for Mo's need for transparency).
 """
 
 from dataclasses import dataclass
@@ -49,6 +51,7 @@ class EventRegistration:
     Operations are processed sequentially (no concurrency).
     After each register/cancel, the caller may call snapshot() to obtain the
     updated registered and waitlist lists.
+    The cancel method now returns an optional explanation string when a promotion occurs.
     """
 
     def __init__(self, capacity: int) -> None:
@@ -68,6 +71,9 @@ class EventRegistration:
 
         Raises:
             DuplicateRequest if user already exists (registered or waitlisted)
+
+        Returns:
+            UserStatus indicating the new state of the user.
         """
         if user_id in self.registered or user_id in self.waitlist:
             raise DuplicateRequest(f"User '{user_id}' already in system")
@@ -80,22 +86,27 @@ class EventRegistration:
             position = len(self.waitlist)
             return UserStatus(state="waitlisted", position=position)
 
-    def cancel(self, user_id: str) -> None:
+    def cancel(self, user_id: str) -> Optional[str]:
         """
         Cancel a user:
           - if registered -> remove and promote earliest waitlisted user (if any)
           - if waitlisted -> remove from waitlist
           - if user not found, raise NotFound
+
+        Returns:
+            A string explanation if a promotion occurred (e.g., "bob was promoted because alice cancelled"),
+            otherwise None. This satisfies Mo's need for transparency.
         """
         if user_id in self.registered:
             self.registered.remove(user_id)
             if self.waitlist:
                 promoted = self.waitlist.pop(0)   # FIFO
                 self.registered.append(promoted)
-            return
+                return f"{promoted} was promoted because {user_id} cancelled"
+            return None  # no promotion, just removal
         elif user_id in self.waitlist:
             self.waitlist.remove(user_id)
-            return
+            return None  # no promotion, just removal from waitlist
         else:
             raise NotFound(f"User '{user_id}' not found in system")
 
@@ -121,5 +132,5 @@ class EventRegistration:
         """
         return {
             "registered": self.registered.copy(),
-            "waitlist": self.waitlist.copy()   # Changed from "waitlisted" to "waitlist"
+            "waitlist": self.waitlist.copy()
         }

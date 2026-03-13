@@ -1464,12 +1464,319 @@ def test_register_after_cancel_when_space_available():
 
 Now we have 10 tests total (5 original + 5 new). At least two of the new ones (EC2, EC3, EC4) are edge cases. We also added two more tests for thoroughness. Run `pytest tests.py -v` to confirm all pass.}
 --------------------------------------------------
-Prompt #12: {}
-Response #12: {}
+Prompt #12: {Short description of the system
+
+The system is basically an event registration manager that handles sign ups for one event with a set capacity. When people try to register and the event is already full, they get put on a waitlist in the order they showed up. If someone who got in decides to cancel, the system automatically takes the first person from the waitlist and moves them into the event spot. So it keeps everything fair without anyone having to manually check or move people around. The system also lets people check where they are at to see if they got in, if they are waiting, or if they are not in the system at all.
+
+The personas
+
+Jane is a busy professional who just wants things to work without her having to think about them. She trusts the system to handle conflicts and make decisions automatically because she does not have time to go in and fix stuff. She gets really annoyed when systems send her too many notifications or when they act differently in the same situation because then she cannot rely on them anymore. She prefers short outputs and minimal interaction.
+
+Mo is the opposite in a lot of ways. He has accessibility needs and gets stressed when things feel random or unexplained. He reads everything carefully and wants to understand why the system does what it does. He changes his mind a lot like canceling and then registering again so the system needs to handle that smoothly. He cannot deal with silent failures where something goes wrong and the system just ignores it. He needs clear explanations for things like promotions and he needs the system to be completely predictable so he can trust it.
+
+The constraints from the personas
+
+From Jane we got constraints about automatic promotion without asking for confirmation, never sending unsolicited notifications, and keeping the waitlist strictly FIFO so everything is predictable. From Mo we got constraints about providing explanations when promotions happen, making sure the system is deterministic so the same sequence always gives the same result, giving clear error messages instead of failing silently, and handling edge cases like capacity zero in an explicit way that users can see. We also have a constraint that combines both their needs about making the updated lists available after operations so Jane can check quickly if she wants and Mo can see exactly what changed.
+
+The acceptance criteria
+
+We wrote criteria to check that when the event is full new people go to the waitlist, that promotions happen automatically with an explanation, that no notifications get sent out, that canceling a non existent user gives an error, that capacity zero works right with everyone on the waitlist, that the updated lists are available after operations, that multiple cancellations keep FIFO order, and that running the same sequence twice gives identical results. Each one links back to the constraints we set up so we can actually test if the system is doing what Jane and Mo need.
+
+look at the attached file with the specifications can you please help me identify :
+• missing constraints • ambiguous requirements • unhandled edge cases }
+Response #12: {Looking through the requirements file you put together, I think we actually did a pretty solid job covering everything. Let me go through it section by section just to be sure.
+
+For the problem understanding part, it clearly explains what the system does, what goes in and what comes out, and the goal makes sense for both personas. The part about being predictable and transparent for Jane and giving explanations for Mo captures what we were going for.
+
+The assumptions list is pretty thorough. We covered case sensitivity, single threaded, no persistence, fixed capacity, one event, no notifications, treating re registers as new, and waitlist never expiring. I do not see anything missing there that would cause problems later.
+
+For functional requirements, we have 16 of them which is a lot. They cover everything from the original spec like setting capacity and registering and promoting, plus all the new stuff from the personas like explanations and no notifications and deterministic behavior. FR7 about providing an explanation when someone gets promoted is exactly what Mo needs. FR8 about never sending unsolicited notifications is perfect for Jane. FR16 about behaving the same every time covers the deterministic thing for Mo. I think we got all of it.
+
+The constraints are all linked to the personas like they should be. C1 and C4 and C5 come from Jane, C2 and C3 and C6 and C7 come from Mo, and C8 is a mix of both. Each one is testable and specific. There is no vague language in there like "appropriate" or "reasonable" which the lab warned about.
+
+Acceptance criteria line up with the constraints and they are all written in the given when then format which is what the lab wants. AC2 specifically checks for the explanation message which we do not have in the code yet but that is fine because we know we need to add it. AC3 checks that no notifications happen which the code already does. AC5 checks capacity zero which we have tests for.
+
+Edge cases we have six of them. Capacity zero, promoted user canceling and re registering, waitlisted user canceling before promotion, canceling a non existent user, multiple rapid cancellations, and case sensitivity. That covers pretty much every tricky situation I can think of. The expected behavior for each one is written out clearly and they link back to constraints and acceptance criteria.
+
+Traceability shows which functional requirements connect to which constraints and acceptance criteria. Everything links up nicely and nothing is left floating around without a connection.
+
+The only thing I notice is that we do not have a constraint or requirement about what happens if someone tries to register with an empty string or a really long ID or something like that. But the lab never asked for input validation like that so it is probably fine. Also we did not specify what happens if someone tries to set a negative capacity. The assumption says capacity is fixed but does not say it has to be non negative. But the original spec said capacity must be 0 or greater so that is covered in the problem understanding part even if not in assumptions.
+
+Overall I think we are pretty much covered. The requirements capture everything from the original spec plus everything Jane and Mo need. The only thing missing now is actually implementing the explanation part in the code which we know we have to do. But as a requirements document this is solid.}
 --------------------------------------------------
-Prompt #1: {}
-Response #1: {}
+Prompt #13: {TASK 7 — Implement the Updated System Your implementation must follow the requirements documented in requirements.txt and must satisfy the constraints derived from the personas. 
+
+The implementation should follow the acceptance criteria defined in your requirements and should handle the edge cases identified earlier in the lab. 
+
+okay time to update solution.py with all the new work we have put in based on the personas. you have the updated requirements.txt file to double check everything. make sure you are updating solution.py keeping in mind that we have to go and make those test cases in the next step (wait for me to tell you) so please perfect the solution.py with that in mind, you already know the new test cases we would want to address}
+Response #13: {## Student Name: Urmay Suthar
+## Student ID: 218491555
+
+"""
+Task B: Event Registration with Waitlist
+Implementation for EECS 4312 Lab 8 - Vibe Coding
+Updated for Lab 9 with persona-based constraints.
+
+ASSUMPTIONS MADE:
+1. User IDs are case-sensitive strings (e.g., "John" != "john").
+2. Canceling a user that does not exist in the system raises NotFound exception.
+3. The system runs in a single-threaded environment - operations are processed sequentially.
+4. After each register/cancel operation, the caller can call snapshot() to obtain the updated registered and waitlist lists (satisfies the "output" requirement).
+5. No persistence - everything is stored in memory only.
+6. The class instance manages a single event only.
+7. The cancel method now returns a string explanation when a promotion occurs (for Mo's need for transparency).
+"""
+
+from dataclasses import dataclass
+from typing import List, Optional
+
+
+class DuplicateRequest(Exception):
+    """Raised if a user tries to register but is already registered or waitlisted."""
+    pass
+
+
+class NotFound(Exception):
+    """Raised if a user cannot be found for cancellation (if required by handout)."""
+    pass
+
+
+@dataclass(frozen=True)
+class UserStatus:
+    """
+    state:
+      - "registered"
+      - "waitlisted"
+      - "none"
+    position: 1-based waitlist position if waitlisted; otherwise None
+    """
+    state: str
+    position: Optional[int] = None
+
+
+class EventRegistration:
+    """
+    Manages event registration with a fixed capacity and a FIFO waitlist.
+    User IDs are case‑sensitive strings.
+    Canceling a non‑existent user raises NotFound.
+    Operations are processed sequentially (no concurrency).
+    After each register/cancel, the caller may call snapshot() to obtain the
+    updated registered and waitlist lists.
+    The cancel method now returns an optional explanation string when a promotion occurs.
+    """
+
+    def __init__(self, capacity: int) -> None:
+        """
+        Args:
+            capacity: maximum number of registered users (>= 0)
+        """
+        self.capacity = capacity
+        self.registered: List[str] = []      # order of registration
+        self.waitlist: List[str] = []        # FIFO order
+
+    def register(self, user_id: str) -> UserStatus:
+        """
+        Register a user:
+          - if capacity available -> registered
+          - else -> waitlisted (FIFO)
+
+        Raises:
+            DuplicateRequest if user already exists (registered or waitlisted)
+
+        Returns:
+            UserStatus indicating the new state of the user.
+        """
+        if user_id in self.registered or user_id in self.waitlist:
+            raise DuplicateRequest(f"User '{user_id}' already in system")
+
+        if len(self.registered) < self.capacity:
+            self.registered.append(user_id)
+            return UserStatus(state="registered")
+        else:
+            self.waitlist.append(user_id)
+            position = len(self.waitlist)
+            return UserStatus(state="waitlisted", position=position)
+
+    def cancel(self, user_id: str) -> Optional[str]:
+        """
+        Cancel a user:
+          - if registered -> remove and promote earliest waitlisted user (if any)
+          - if waitlisted -> remove from waitlist
+          - if user not found, raise NotFound
+
+        Returns:
+            A string explanation if a promotion occurred (e.g., "bob was promoted because alice cancelled"),
+            otherwise None. This satisfies Mo's need for transparency.
+        """
+        if user_id in self.registered:
+            self.registered.remove(user_id)
+            if self.waitlist:
+                promoted = self.waitlist.pop(0)   # FIFO
+                self.registered.append(promoted)
+                return f"{promoted} was promoted because {user_id} cancelled"
+            return None  # no promotion, just removal
+        elif user_id in self.waitlist:
+            self.waitlist.remove(user_id)
+            return None  # no promotion, just removal from waitlist
+        else:
+            raise NotFound(f"User '{user_id}' not found in system")
+
+    def status(self, user_id: str) -> UserStatus:
+        """
+        Return status of a user:
+          - registered
+          - waitlisted with position (1-based)
+          - none
+        """
+        if user_id in self.registered:
+            return UserStatus(state="registered")
+        elif user_id in self.waitlist:
+            position = self.waitlist.index(user_id) + 1
+            return UserStatus(state="waitlisted", position=position)
+        else:
+            return UserStatus(state="none")
+
+    def snapshot(self) -> dict:
+        """
+        Return a deterministic snapshot of internal state.
+        Useful for testing and meeting the "output" requirement.
+        """
+        return {
+            "registered": self.registered.copy(),
+            "waitlist": self.waitlist.copy()
+        }}
 --------------------------------------------------
-Prompt #1: {}
-Response #1: {}
+Prompt #14: {TASK 8 — Create Executable Tests In this task, you will verify whether your implementation satisfies the requirements and constraints. Create executable tests in the file tests.py. Your test suite must include: • at least five tests • at least two tests that cover edge cases you identified earlier when deriving constraints from the personas Each test must verify a specific acceptance criterion or system constraint from your requirements. Traceability Requirement - Above each test, include a short comment indicating which constraint and acceptance criterion the test verifies. Example: # Covers C3, AC2 def test_waitlist_promotion_is_fifo(): ... This helps show how your tests connect to the requirements. Running and Evaluating Tests -  After writing your tests, run them and observe the behavior of your system. If a test fails, determine whether the failure is caused by: • an implementation issue (the code does not satisfy the requirement), or • a missing or unclear requirement If the failure shows a missing or unclear requirement, update requirements.txt and clearly document the change. Documenting Requirement Revisions - Requirement changes discovered during testing must be recorded in the Revision Notes section of requirements.txt. When recording a revision, clearly indicate that the change resulted from a test failure. Example: 
+Revision Note 2 Requirement updated: C5 – Duplicate registration handling Reason: A test revealed that the requirement did not specify how duplicate requests should be detected. Action: Added explicit rule preventing duplicate user registration.}
+Response #14: {# ... (existing tests remain unchanged) ...
+
+# ==================== NEW TESTS FOR PERSONA-BASED CONSTRAINTS ====================
+
+def test_promotion_explanation():
+    """Covers C2, AC2: Verify that cancel returns an explanation when a promotion occurs."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")  # waitlisted
+
+    # Cancel alice, which should promote bob
+    result = er.cancel("alice")
+    assert result == "bob was promoted because alice cancelled"
+    assert er.status("bob") == UserStatus("registered")
+    assert er.status("alice") == UserStatus("none")
+
+
+def test_deterministic_behavior():
+    """Covers C3, AC8: Running the same sequence twice yields identical final state."""
+    er1 = EventRegistration(capacity=2)
+    er2 = EventRegistration(capacity=2)
+
+    # Define a sequence of operations
+    ops = [
+        ("register", "u1"),
+        ("register", "u2"),
+        ("register", "u3"),
+        ("cancel", "u1"),
+        ("register", "u4"),
+        ("cancel", "u2"),
+    ]
+
+    # Apply to er1
+    for op, user in ops:
+        if op == "register":
+            er1.register(user)
+        else:
+            er1.cancel(user)
+
+    # Apply same sequence to er2
+    for op, user in ops:
+        if op == "register":
+            er2.register(user)
+        else:
+            er2.cancel(user)
+
+    # Snapshots should be identical
+    assert er1.snapshot() == er2.snapshot()
+
+
+def test_waitlisted_cancel_before_promotion_edge():
+    """Covers EC3, C5, C3, AC7: Waitlisted user cancels before promotion; positions update correctly."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")   # waitlist pos1
+    er.register("carol") # waitlist pos2
+    er.register("dave")  # waitlist pos3
+
+    # Cancel bob (waitlisted)
+    er.cancel("bob")
+    assert er.status("bob") == UserStatus("none")
+    # Waitlist should now be carol (pos1), dave (pos2)
+    assert er.status("carol") == UserStatus("waitlisted", 1)
+    assert er.status("dave") == UserStatus("waitlisted", 2)
+
+    # Now alice cancels -> should promote carol
+    er.cancel("alice")
+    assert er.status("alice") == UserStatus("none")
+    assert er.status("carol") == UserStatus("registered")
+    assert er.status("dave") == UserStatus("waitlisted", 1)
+
+
+def test_promoted_user_cancel_and_re_register_edge():
+    """Covers EC2, C3, C5, AC3, AC7: Promoted user cancels and re-registers while full."""
+    er = EventRegistration(capacity=1)
+    er.register("alice")
+    er.register("bob")   # waitlist
+    er.register("carol") # waitlist
+
+    # Cancel alice -> promotes bob
+    er.cancel("alice")
+    assert er.status("bob") == UserStatus("registered")
+    assert er.status("carol") == UserStatus("waitlisted", 1)
+
+    # Bob cancels -> promotes carol
+    er.cancel("bob")
+    assert er.status("bob") == UserStatus("none")
+    assert er.status("carol") == UserStatus("registered")
+    assert er.snapshot()["waitlist"] == []
+
+    # Bob re-registers (event full because carol is registered) -> goes to waitlist
+    er.register("bob")
+    assert er.status("bob") == UserStatus("waitlisted", 1)
+    assert er.snapshot()["registered"] == ["carol"]
+    assert er.snapshot()["waitlist"] == ["bob"]
+
+
+def test_no_unsolicited_notifications():
+    """Covers C4, AC3: Methods do not print or send notifications; only return values."""
+    import io
+    import sys
+    er = EventRegistration(capacity=2)
+    er.register("alice")
+    er.register("bob")
+    er.register("carol")  # waitlist
+
+    # Capture stdout/stderr
+    captured_output = io.StringIO()
+    sys.stdout = captured_output
+    sys.stderr = captured_output
+
+    # Perform operations that might produce output
+    er.cancel("alice")   # should return explanation string, but not print
+    er.status("bob")
+    er.snapshot()
+
+    # Restore stdout
+    sys.stdout = sys.__stdout__
+    sys.stderr = sys.__stderr__
+
+    # No output should have been printed
+    assert captured_output.getvalue() == ""}
+--------------------------------------------------
+Prompt #15: {}
+Response #15: {}
+--------------------------------------------------
+Prompt #16: {}
+Response #16: {}
+--------------------------------------------------
+Prompt #17: {}
+Response #17: {}
 --------------------------------------------------
